@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "app_name",
+      "value": "Touch Instrument"
+    },
+    {
+      "name": "module_desc",
+      "value": "Touch Instrument entry module"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "Touch Instrument"
+    }
+  ]
+}

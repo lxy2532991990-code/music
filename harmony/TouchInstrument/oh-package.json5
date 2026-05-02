@@ -1,0 +1,12 @@
+{
+  "modelVersion": "5.0.0",
+  "name": "touchinstrument-harmony",
+  "version": "0.1.0",
+  "description": "HarmonyOS port of Touch Instrument",
+  "main": "",
+  "author": "LXY",
+  "license": "MIT",
+  "dependencies": {},
+  "devDependencies": {},
+  "dynamicDependencies": {}
+}

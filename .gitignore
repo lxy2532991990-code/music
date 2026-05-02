@@ -16,6 +16,14 @@ app/.cxx/
 app/src/main/assets/*.sf2
 GeneralUser-GS-extras/
 
+# HarmonyOS / DevEco
+harmony/TouchInstrument/oh_modules/
+harmony/TouchInstrument/.hvigor/
+harmony/TouchInstrument/build/
+harmony/TouchInstrument/**/build/
+harmony/TouchInstrument/entry/.preview/
+harmony/TouchInstrument/entry/src/main/resources/rawfile/*.sf2
+
 # Xcode / iPadOS
 DerivedData/
 *.xcuserstate
