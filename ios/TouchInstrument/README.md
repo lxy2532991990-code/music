@@ -24,7 +24,13 @@ The project references the shared SoundFont at:
 ../../app/src/main/assets/piano.sf2
 ```
 
-Do not move that file unless you also update the Xcode file reference.
+That file is not stored in Git. Download a SoundFont first, then place it at that path before building.
+
+Recommended download:
+
+- GeneralUser GS official page: https://www.schristiancollins.com/generaluser.php
+
+After downloading and extracting the archive, rename the `.sf2` file to `piano.sf2`. Do not move the file after that unless you also update the Xcode file reference.
 
 ## Local Mac Verification
 

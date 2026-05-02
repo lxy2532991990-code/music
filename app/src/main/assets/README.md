@@ -1,23 +1,29 @@
 # assets
 
-The app loads its piano voice from `piano.sf2` in this directory at startup. The file is not
-checked into source control — drop your own SoundFont here before building.
+The app loads its SoundFont from this path at startup:
 
-## Where to get a SoundFont
+```text
+app/src/main/assets/piano.sf2
+```
 
-Any standard SF2 file works. The app picks the first preset at GM bank 0, program 0 (Acoustic
-Grand Piano) and falls back to the very first preset if that lookup fails.
+`piano.sf2` is intentionally not checked into Git because it is a large binary sample asset.
 
-A few common free options:
+## Download a SoundFont
+
+Recommended:
+
+- GeneralUser GS official page: https://www.schristiancollins.com/generaluser.php
+
+After downloading and extracting the archive, find the `.sf2` file, rename it to `piano.sf2`, and put it in this directory.
+
+Any standard `.sf2` SoundFont can work. The app loads GM bank 0 / program 0 by default and uses the configured GM program numbers for the other instrument buttons.
+
+## Other Options
 
 | File | Approx. size | Notes |
-|---|---|---|
-| **GeneralUser GS** | ~30 MB | Decent piano, full GM set. http://schristiancollins.com/generaluser.php |
-| **FluidR3 Mono GM** | ~140 MB | Better piano, larger download. |
-| **Piano-only SF2s** | 3–10 MB | Search "free piano sf2" — many community-made packs are in this size range and sound noticeably better than the GM piano in GeneralUser. |
+|---|---:|---|
+| GeneralUser GS | ~30 MB | Small full GM/GS sound bank, good default for this project. |
+| FluidR3 Mono GM | ~140 MB | Larger GM bank with different character. |
+| Piano-only SF2s | varies | Useful if you only care about piano, but non-piano presets may not work. |
 
-Save the file as `piano.sf2` (exactly that name and extension). The build does not copy or
-rename — whatever you place here is what gets shipped.
-
-The app gracefully shows "Loading piano" forever if the file is missing or unreadable; check
-logcat for `MainActivity` errors.
+If the file is missing, Android will keep showing the loading state and log a `MainActivity` asset loading error. The iPadOS version will also report that `piano.sf2` was not found in the app bundle.

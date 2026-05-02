@@ -1,36 +1,28 @@
 # Touch Instrument
 
-一个安卓横屏触摸钢琴原型，基于 Oboe 低延迟音频 + TinySoundFont SF2 采样回放。
+一个横屏触摸乐器原型，包含 Android 版和原生 iPadOS 迁移版。
 
-- 横屏全屏，21 个圆形音垫（3 行 × 7 列），覆盖低/中/高三个八度
-- 多点触控，支持力度（依赖设备压力感应）
-- 七个调（C/D/E/F/G/A/B 大调）一键切换
-- Sustain 切换按钮，模拟钢琴右踏板：抬手指后音继续延长
-- Oboe LowLatency + Exclusive sharing 模式 → 触发延迟 ≈10–20 ms
-- 真实钢琴采样来自用户提供的 SF2 SoundFont 文件
+- Android 版：Kotlin + Jetpack Compose Canvas + Oboe + TinySoundFont。
+- iPadOS 版：SwiftUI 外壳 + UIKit 多点触控绘制面板 + AVAudioEngine / AVAudioUnitSampler。
+- 交互：3 行 x 7 列音垫、12 个大调、8 个 GM 音色、Hold/Sustain、多点触控、压力/力度 fallback。
 
-## 构建前准备
+## SoundFont 准备
 
-构建之前需要手动放两个**未入库**的文件：
+仓库不提交 `piano.sf2`，因为它是较大的二进制采样文件。clone 到新机器后，需要手动下载一个 `.sf2` SoundFont，并保存为：
 
-1. **TinySoundFont 头文件**
-   从 https://github.com/schellingb/TinySoundFont 下载 `tsf.h`，保存到：
-   ```
-   app/src/main/cpp/third_party/tsf.h
-   ```
+```text
+app/src/main/assets/piano.sf2
+```
 
-2. **钢琴 SoundFont**
-   找一个 `.sf2` 文件保存到：
-   ```
-   app/src/main/assets/piano.sf2
-   ```
-   常见选择见 [`app/src/main/assets/README.md`](app/src/main/assets/README.md)。
+推荐下载：
 
-少了任何一个，构建会在编译 native 层时直接失败（`#error` 或 `tsf.h: No such file`）。
+- GeneralUser GS 官方页面：https://www.schristiancollins.com/generaluser.php
 
-## 构建
+下载后解压，找到 `.sf2` 文件，将它重命名为 `piano.sf2` 并放到上面的路径。Android 和 iPadOS 工程都会读取这个同一个文件。
 
-JDK / Gradle / Android SDK / NDK 都在项目目录内，不依赖系统 PATH。
+## Android 构建
+
+Windows 本机已经配套了项目内工具脚本：
 
 ```powershell
 .\scripts\build-debug.ps1
@@ -42,33 +34,45 @@ JDK / Gradle / Android SDK / NDK 都在项目目录内，不依赖系统 PATH。
 app/build/outputs/apk/debug/app-debug.apk
 ```
 
-连接安卓设备并开启 USB 调试后：
+连接 Android 设备并开启 USB 调试后安装：
 
 ```powershell
 .\scripts\install-debug.ps1
 ```
 
-## 架构
+在 Mac/Linux 上构建 Android 版时，需要自行安装 JDK 17、Android SDK 和 NDK，然后使用：
 
-```
-┌──────────────────────────────────────────────────────────────┐
-│  Compose UI                                                  │
-│  ├─ InstrumentScreen ─ touch dispatch / sustain bookkeeping  │
-│  └─ InstrumentBoard  ─ Canvas: pads, key selector, Hold btn  │
-└────────────┬─────────────────────────────────────────────────┘
-             │ AudioEngine.noteOn(midi, velocity) / noteOff(midi)
-┌────────────▼─────────────────────────────────────────────────┐
-│  OboeAudioEngine.kt  ─ JNI proxy                             │
-└────────────┬─────────────────────────────────────────────────┘
-             │ JNI (jni_bridge.cpp)
-┌────────────▼─────────────────────────────────────────────────┐
-│  AudioEngine (C++)                                           │
-│  ├─ Lock-free SPSC ring buffer (control → audio thread)      │
-│  ├─ Oboe AudioStreamCallback                                 │
-│  └─ TinySoundFont — SF2 parsing + polyphony + ADSR + mixing  │
-└──────────────────────────────────────────────────────────────┘
+```bash
+./gradlew assembleDebug
 ```
 
-Sustain（延音踏板）在 Kotlin 侧实现：踏板按下时，抬手不立即调 `noteOff`，而是把 midi 加入
-`sustainedMidis`；踏板抬起时一次性 drain 该列表。这样既保留了 TSF 单实例的简洁，又不依赖
-SF2 内置的 CC 64 行为。
+## iPadOS 工程
+
+在 Mac 上 clone 后，先补齐 `app/src/main/assets/piano.sf2`，再打开：
+
+```text
+ios/TouchInstrument/TouchInstrument.xcodeproj
+```
+
+用 USB 连接 iPad 后，可在 Xcode 里选择真机运行。首次真机运行需要在 Xcode 里设置 Apple Team，并在 iPad 上开启 Developer Mode。
+
+更多 iPadOS 说明见：
+
+```text
+ios/TouchInstrument/README.md
+```
+
+## 代码结构
+
+```text
+app/                    Android app
+app/src/main/cpp/       Oboe + TinySoundFont native audio engine
+app/src/main/java/      Android Kotlin UI/audio bridge/music model
+ios/TouchInstrument/    Native iPadOS app
+scripts/                Windows Android build/install scripts
+```
+
+## 注意
+
+- `.tools/`、`.android-sdk/`、`.gradle/`、`app/build/` 等都是本机构建工具或缓存，不需要提交。
+- `app/src/main/assets/piano.sf2` 被 `.gitignore` 忽略；换机器后需要重新下载或手动拷贝。
