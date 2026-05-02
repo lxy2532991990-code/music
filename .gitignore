@@ -1,0 +1,25 @@
+.gradle/
+.gradle-user-home/
+.kotlin/
+.android-sdk/
+.downloads/
+.tools/
+build/
+local.properties
+*.apk
+*.aab
+*.iml
+.idea/
+captures/
+app/build/
+app/.cxx/
+app/src/main/assets/*.sf2
+GeneralUser-GS-extras/
+
+# Xcode / iPadOS
+DerivedData/
+*.xcuserstate
+*.xccheckout
+*.xcscmblueprint
+xcuserdata/
+ios/TouchInstrument/build/
