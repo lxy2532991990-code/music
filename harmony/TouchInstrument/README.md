@@ -20,8 +20,8 @@ The port keeps the same product shape as the Android/iPadOS versions:
    ```
 
 2. Install a HarmonyOS SDK/NDK that matches the target device. The project is set to
-   `compileSdkVersion: 23` for the HarmonyOS 6.1 generation. If your DevEco installation
-   exposes a different installed SDK number, update `build-profile.json5`.
+   `"6.1.0(23)"` for the HarmonyOS 6.1 generation. If your DevEco installation exposes a
+   different installed SDK number, update `build-profile.json5`.
 
 3. Make sure the SoundFont exists:
 

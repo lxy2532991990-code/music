@@ -19,10 +19,14 @@ GeneralUser-GS-extras/
 # HarmonyOS / DevEco
 harmony/TouchInstrument/oh_modules/
 harmony/TouchInstrument/.hvigor/
+harmony/TouchInstrument/.clangd
+harmony/TouchInstrument/.clang-tidy
 harmony/TouchInstrument/build/
 harmony/TouchInstrument/**/build/
+harmony/TouchInstrument/**/.cxx/
 harmony/TouchInstrument/entry/.preview/
 harmony/TouchInstrument/entry/src/main/resources/rawfile/*.sf2
+harmony-device-screen.*
 
 # Xcode / iPadOS
 DerivedData/

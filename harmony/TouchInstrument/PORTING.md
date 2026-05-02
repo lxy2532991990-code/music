@@ -23,11 +23,13 @@
 3. 如果 Sync 提示 SDK 版本不存在，修改根目录 `build-profile.json5`：
 
    ```json5
-   "compileSdkVersion": 23,
-   "compatibleSdkVersion": 23
+   "compileSdkVersion": "6.1.0(23)",
+   "compatibleSdkVersion": "6.1.0(23)",
+   "targetSdkVersion": "6.1.0(23)"
    ```
 
-   把 `23` 调整为本机 DevEco 已安装的版本。
+   如果你本机 SDK 不是 6.1.0 API 23，就改成 SDK Manager 里已安装的完整版本串。
+   这些字段要保留引号。
 
 4. 如果 DevEco 生成了签名配置，接受它对 `build-profile.json5` 的签名字段改动。
 

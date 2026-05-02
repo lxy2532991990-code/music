@@ -28,5 +28,6 @@ target_compile_options(entry PRIVATE
     -fvisibility=hidden
     -Wall
     -Wextra
+    -Wno-null-pointer-subtraction
     -Wno-unused-parameter
 )
