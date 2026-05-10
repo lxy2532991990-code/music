@@ -4,6 +4,7 @@
 #include "audio_engine.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 
@@ -61,11 +62,10 @@ bool AudioEngine::startLocked() {
     OH_AudioStreamBuilder_SetSampleFormat(builder_, AUDIOSTREAM_SAMPLE_F32LE);
     OH_AudioStreamBuilder_SetEncodingType(builder_, AUDIOSTREAM_ENCODING_TYPE_RAW);
     OH_AudioStreamBuilder_SetRendererInfo(builder_, AUDIOSTREAM_USAGE_MUSIC);
-    // FAST mode produces zip noise on this device under heavy polyphony (likely the
-    // OH_Audio fast path is not RT priority and gets preempted). NORMAL is the only
-    // alternative; keeping the per-callback frame count small to minimize the system's
-    // pre-buffer depth and therefore perceived input-to-sound latency.
-    OH_AudioStreamBuilder_SetLatencyMode(builder_, AUDIOSTREAM_LATENCY_MODE_NORMAL);
+    // FAST mode is safe again now that the audio callback only memcpy's from a ring
+    // buffer pre-filled by a dedicated render thread — TSF rendering can no longer
+    // miss the callback deadline and trigger underrun zip noise.
+    OH_AudioStreamBuilder_SetLatencyMode(builder_, AUDIOSTREAM_LATENCY_MODE_FAST);
     OH_AudioStreamBuilder_SetFrameSizeInCallback(builder_, 48);
     OH_AudioStreamBuilder_SetRendererWriteDataCallback(builder_, &AudioEngine::onWriteData, this);
 
@@ -86,7 +86,15 @@ bool AudioEngine::startLocked() {
         actualChannels > 0) {
         channelCount_ = actualChannels;
     }
+
+    ringHead_.store(0, std::memory_order_relaxed);
+    ringTail_.store(0, std::memory_order_relaxed);
+    renderThreadRunning_.store(true, std::memory_order_release);
+    renderThread_ = std::thread(&AudioEngine::renderThreadFunc, this);
+
     if (OH_AudioRenderer_Start(renderer_) != AUDIOSTREAM_SUCCESS) {
+        renderThreadRunning_.store(false, std::memory_order_release);
+        if (renderThread_.joinable()) renderThread_.join();
         OH_AudioRenderer_Release(renderer_);
         renderer_ = nullptr;
         OH_AudioStreamBuilder_Destroy(builder_);
@@ -162,6 +170,13 @@ void AudioEngine::release() {
         OH_AudioRenderer_Release(renderer_);
         renderer_ = nullptr;
     }
+
+    // Audio callback is no longer firing — safe to stop the producer and reclaim TSF.
+    if (renderThread_.joinable()) {
+        renderThreadRunning_.store(false, std::memory_order_release);
+        renderThread_.join();
+    }
+
     if (builder_) {
         OH_AudioStreamBuilder_Destroy(builder_);
         builder_ = nullptr;
@@ -171,6 +186,8 @@ void AudioEngine::release() {
     if (old) tsf_close(old);
     queueHead_.store(0, std::memory_order_relaxed);
     queueTail_.store(0, std::memory_order_relaxed);
+    ringHead_.store(0, std::memory_order_relaxed);
+    ringTail_.store(0, std::memory_order_relaxed);
 }
 
 void AudioEngine::drainEvents(tsf* handle) {
@@ -244,16 +261,63 @@ void AudioEngine::render(float* output, int32_t byteCount) {
     const int32_t numFrames =
         byteCount / (static_cast<int32_t>(sizeof(float)) * channelCount_);
     if (numFrames <= 0) return;
+    const size_t samplesNeeded =
+        static_cast<size_t>(numFrames) * static_cast<size_t>(channelCount_);
 
-    tsf* handle = tsfHandle_.load(std::memory_order_acquire);
-    if (handle == nullptr) {
+    const size_t tail = ringTail_.load(std::memory_order_relaxed);
+    const size_t head = ringHead_.load(std::memory_order_acquire);
+    if (head - tail < samplesNeeded) {
+        // Producer hasn't caught up — emit silence and try again next callback. Don't
+        // advance the tail; partial reads waste rendered audio that's still in the ring.
         std::memset(output, 0, static_cast<size_t>(byteCount));
         return;
     }
 
-    drainEvents(handle);
-    tsf_render_float(handle, output, numFrames, 0);
-    softLimitBuffer(output, numFrames, channelCount_);
+    const size_t readPos = tail & kRingMask;
+    const size_t firstChunk = std::min(samplesNeeded, kRingCapacity - readPos);
+    std::memcpy(output, ringBuffer_.data() + readPos, firstChunk * sizeof(float));
+    if (firstChunk < samplesNeeded) {
+        std::memcpy(output + firstChunk, ringBuffer_.data(),
+                    (samplesNeeded - firstChunk) * sizeof(float));
+    }
+    ringTail_.store(tail + samplesNeeded, std::memory_order_release);
+}
+
+void AudioEngine::renderThreadFunc() {
+    std::array<float, static_cast<size_t>(kRenderChunkFrames) * 2> staging{};
+
+    while (renderThreadRunning_.load(std::memory_order_acquire)) {
+        const size_t channels = static_cast<size_t>(channelCount_);
+        const size_t chunkSamples = static_cast<size_t>(kRenderChunkFrames) * channels;
+
+        const size_t head = ringHead_.load(std::memory_order_relaxed);
+        const size_t tail = ringTail_.load(std::memory_order_acquire);
+        if (kRingCapacity - (head - tail) < chunkSamples) {
+            // Ring full — wait for the consumer. 200µs is well under the 1ms callback
+            // period at 48-frame chunks, so the ring drains promptly after this nap.
+            std::this_thread::sleep_for(std::chrono::microseconds(200));
+            continue;
+        }
+
+        tsf* handle = tsfHandle_.load(std::memory_order_acquire);
+        if (handle == nullptr) {
+            std::memset(staging.data(), 0, chunkSamples * sizeof(float));
+        } else {
+            drainEvents(handle);
+            tsf_render_float(handle, staging.data(), kRenderChunkFrames, 0);
+            softLimitBuffer(staging.data(), kRenderChunkFrames, channelCount_);
+        }
+
+        const size_t writePos = head & kRingMask;
+        const size_t firstChunk = std::min(chunkSamples, kRingCapacity - writePos);
+        std::memcpy(ringBuffer_.data() + writePos, staging.data(),
+                    firstChunk * sizeof(float));
+        if (firstChunk < chunkSamples) {
+            std::memcpy(ringBuffer_.data(), staging.data() + firstChunk,
+                        (chunkSamples - firstChunk) * sizeof(float));
+        }
+        ringHead_.store(head + chunkSamples, std::memory_order_release);
+    }
 }
 
 }  // namespace touchinstrument

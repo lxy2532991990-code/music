@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <mutex>
+#include <thread>
 
 struct tsf;
 
@@ -43,6 +44,13 @@ private:
     static constexpr int kStealHeadroom = 16;
     static constexpr int kDefaultSampleRate = 48000;
     static constexpr int kDefaultChannelCount = 2;
+    // Power-of-two sample ring between render thread (producer) and audio callback
+    // (consumer). 2048 floats ≈ 21ms at 48kHz stereo — sized to absorb the full range
+    // of render-thread preemption windows seen on this device without introducing the
+    // tail-end zip clicks that appear when the ring drains to empty.
+    static constexpr size_t kRingCapacity = 2048;
+    static constexpr size_t kRingMask = kRingCapacity - 1;
+    static constexpr int kRenderChunkFrames = 48;
 
     enum class EventKind : uint8_t { NoteOn, NoteOff, NoteOffAll, SetInstrument };
 
@@ -59,6 +67,7 @@ private:
     void drainEvents(tsf* handle);
     void stealQuietestVoiceIfNeeded(tsf* handle);
     void render(float* output, int32_t byteCount);
+    void renderThreadFunc();
 
     std::mutex controlMutex_;
     OH_AudioStreamBuilder* builder_ = nullptr;
@@ -72,6 +81,13 @@ private:
     std::array<Event, kQueueSize> queue_{};
     std::atomic<size_t> queueHead_{0};
     std::atomic<size_t> queueTail_{0};
+
+    std::array<float, kRingCapacity> ringBuffer_{};
+    std::atomic<size_t> ringHead_{0};
+    std::atomic<size_t> ringTail_{0};
+
+    std::thread renderThread_;
+    std::atomic<bool> renderThreadRunning_{false};
 };
 
 }  // namespace touchinstrument
