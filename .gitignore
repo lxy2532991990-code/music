@@ -35,3 +35,12 @@ DerivedData/
 *.xcscmblueprint
 xcuserdata/
 ios/TouchInstrument/build/
+
+# harmony/TouchInstrument/build-profile.json5 carries SDK / products / modules and
+# must stay tracked, but DevEco Studio auto-injects local signing material (cert
+# paths, key/store passwords) into it whenever the project is opened. After cloning,
+# run once on each machine to keep those local injections out of commits:
+#   git update-index --skip-worktree harmony/TouchInstrument/build-profile.json5
+# When you legitimately need to change the file (SDK bump, new product, etc.):
+#   git update-index --no-skip-worktree harmony/TouchInstrument/build-profile.json5
+# ...edit, commit, then re-apply the skip-worktree bit.
