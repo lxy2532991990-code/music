@@ -31,19 +31,11 @@ void softLimitBuffer(float* output, int32_t numFrames, int channelCount) {
     }
 }
 
-int16_t floatToS16(float sample) {
-    const float clamped = std::clamp(sample, -1.0f, 1.0f);
-    const int32_t scaled = static_cast<int32_t>(std::lrintf(clamped * 32767.0f));
-    return static_cast<int16_t>(std::clamp(scaled, -32768, 32767));
-}
-
 }  // namespace
 
 namespace touchinstrument {
 
-AudioEngine::AudioEngine() {
-    renderScratch_.resize(8192);
-}
+AudioEngine::AudioEngine() = default;
 
 AudioEngine::~AudioEngine() {
     release();
@@ -66,11 +58,15 @@ bool AudioEngine::startLocked() {
     builder_ = builder;
     OH_AudioStreamBuilder_SetSamplingRate(builder_, sampleRate_);
     OH_AudioStreamBuilder_SetChannelCount(builder_, channelCount_);
-    OH_AudioStreamBuilder_SetSampleFormat(builder_, AUDIOSTREAM_SAMPLE_S16LE);
+    OH_AudioStreamBuilder_SetSampleFormat(builder_, AUDIOSTREAM_SAMPLE_F32LE);
     OH_AudioStreamBuilder_SetEncodingType(builder_, AUDIOSTREAM_ENCODING_TYPE_RAW);
     OH_AudioStreamBuilder_SetRendererInfo(builder_, AUDIOSTREAM_USAGE_MUSIC);
-    OH_AudioStreamBuilder_SetLatencyMode(builder_, AUDIOSTREAM_LATENCY_MODE_FAST);
-    OH_AudioStreamBuilder_SetFrameSizeInCallback(builder_, 192);
+    // FAST mode produces zip noise on this device under heavy polyphony (likely the
+    // OH_Audio fast path is not RT priority and gets preempted). NORMAL is the only
+    // alternative; keeping the per-callback frame count small to minimize the system's
+    // pre-buffer depth and therefore perceived input-to-sound latency.
+    OH_AudioStreamBuilder_SetLatencyMode(builder_, AUDIOSTREAM_LATENCY_MODE_NORMAL);
+    OH_AudioStreamBuilder_SetFrameSizeInCallback(builder_, 48);
     OH_AudioStreamBuilder_SetRendererWriteDataCallback(builder_, &AudioEngine::onWriteData, this);
 
     if (OH_AudioStreamBuilder_GenerateRenderer(builder_, &renderer_) != AUDIOSTREAM_SUCCESS ||
@@ -80,6 +76,16 @@ bool AudioEngine::startLocked() {
         return false;
     }
 
+    int32_t actualRate = 0;
+    if (OH_AudioRenderer_GetSamplingRate(renderer_, &actualRate) == AUDIOSTREAM_SUCCESS &&
+        actualRate > 0) {
+        sampleRate_ = actualRate;
+    }
+    int32_t actualChannels = 0;
+    if (OH_AudioRenderer_GetChannelCount(renderer_, &actualChannels) == AUDIOSTREAM_SUCCESS &&
+        actualChannels > 0) {
+        channelCount_ = actualChannels;
+    }
     if (OH_AudioRenderer_Start(renderer_) != AUDIOSTREAM_SUCCESS) {
         OH_AudioRenderer_Release(renderer_);
         renderer_ = nullptr;
@@ -230,19 +236,14 @@ OH_AudioData_Callback_Result AudioEngine::onWriteData(OH_AudioRenderer* renderer
     }
 
     auto* engine = static_cast<AudioEngine*>(userData);
-    engine->render(static_cast<int16_t*>(audioData), audioDataSize);
+    engine->render(static_cast<float*>(audioData), audioDataSize);
     return AUDIO_DATA_CALLBACK_RESULT_VALID;
 }
 
-void AudioEngine::render(int16_t* output, int32_t byteCount) {
+void AudioEngine::render(float* output, int32_t byteCount) {
     const int32_t numFrames =
-        byteCount / (static_cast<int32_t>(sizeof(int16_t)) * channelCount_);
+        byteCount / (static_cast<int32_t>(sizeof(float)) * channelCount_);
     if (numFrames <= 0) return;
-
-    const size_t sampleCount = static_cast<size_t>(numFrames) * static_cast<size_t>(channelCount_);
-    if (renderScratch_.size() < sampleCount) {
-        renderScratch_.resize(sampleCount);
-    }
 
     tsf* handle = tsfHandle_.load(std::memory_order_acquire);
     if (handle == nullptr) {
@@ -251,12 +252,8 @@ void AudioEngine::render(int16_t* output, int32_t byteCount) {
     }
 
     drainEvents(handle);
-    tsf_render_float(handle, renderScratch_.data(), numFrames, 0);
-    softLimitBuffer(renderScratch_.data(), numFrames, channelCount_);
-
-    for (size_t i = 0; i < sampleCount; ++i) {
-        output[i] = floatToS16(renderScratch_[i]);
-    }
+    tsf_render_float(handle, output, numFrames, 0);
+    softLimitBuffer(output, numFrames, channelCount_);
 }
 
 }  // namespace touchinstrument

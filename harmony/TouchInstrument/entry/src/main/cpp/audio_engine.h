@@ -9,7 +9,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <mutex>
-#include <vector>
 
 struct tsf;
 
@@ -40,8 +39,8 @@ public:
 private:
     static constexpr size_t kQueueSize = 256;
     static constexpr size_t kQueueMask = kQueueSize - 1;
-    static constexpr int kMaxVoices = 128;
-    static constexpr int kStealHeadroom = 6;
+    static constexpr int kMaxVoices = 64;
+    static constexpr int kStealHeadroom = 16;
     static constexpr int kDefaultSampleRate = 48000;
     static constexpr int kDefaultChannelCount = 2;
 
@@ -59,7 +58,7 @@ private:
     void enqueue(const Event& event);
     void drainEvents(tsf* handle);
     void stealQuietestVoiceIfNeeded(tsf* handle);
-    void render(int16_t* output, int32_t byteCount);
+    void render(float* output, int32_t byteCount);
 
     std::mutex controlMutex_;
     OH_AudioStreamBuilder* builder_ = nullptr;
@@ -73,8 +72,6 @@ private:
     std::array<Event, kQueueSize> queue_{};
     std::atomic<size_t> queueHead_{0};
     std::atomic<size_t> queueTail_{0};
-
-    std::vector<float> renderScratch_;
 };
 
 }  // namespace touchinstrument
